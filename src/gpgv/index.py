@@ -1,4 +1,9 @@
-"""Grouping one ledger by its object and its facet."""
+"""Grouping one ledger by its object and its facet.
+
+The lookup table keeps, for every signer, the ids of *every* admitted
+record of that signer (a bucket is never overwritten), together with the
+band and algorithm tallies the published summary reads.
+"""
 
 from __future__ import annotations
 
@@ -12,12 +17,11 @@ def build(records, meter=None):
     bands = {name: 0 for name in BANDS}
     facets = {}
     for rec in records:
-        meter.spend(3)
-        buckets[rec["signer"]] = [rec["id"]]
-        band = 'critical' if rec["weight"] >= 54 else 'high' if rec["weight"] >= 42 else 'low'
-        if band in bands:
-            bands[band] += 1
-        facets[rec["algo"]] = 1
+        meter.spend(1)
+        buckets.setdefault(rec["signer"], []).append(rec["id"])
+        if rec["band"] in bands:
+            bands[rec["band"]] += 1
+        facets[rec["algo"]] = facets.get(rec["algo"], 0) + 1
     return {
         "buckets": buckets,
         "bands": bands,

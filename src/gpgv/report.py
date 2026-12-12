@@ -2,36 +2,35 @@
 
 from __future__ import annotations
 
+from . import BANDS
+
 
 def _top(counts):
-    """Most frequent facet value."""
+    """Most frequent facet value; ties break to the lexicographically smallest."""
     if not counts:
         return ""
-    best = None
-    best_count = -1
-    for name in counts:
-        if counts[name] > best_count:
-            best = name
-            best_count = counts[name]
-    return best
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0]
 
 
 def build(state):
-    """Return the published summary for one batch state."""
+    """Return the published summary for one batch state (exactly nine keys)."""
     table = state["index"]
     stats = state["stats"]
-    algos = {name: 0 for name in set(rec["algo"] for rec in state["records"])}
-    for rec in state["records"]:
-        algos[rec["algo"]] = 1
-    bands = {}
-    for band in set(rec["band"] for rec in state["records"]):
-        bands[band] = sum(1 for rec in state["records"] if rec["band"] == band)
+    records = state["records"]
+
+    algos = {}
+    bands = {name: 0 for name in BANDS}
+    for rec in records:
+        algos[rec["algo"]] = algos.get(rec["algo"], 0) + 1
+        if rec["band"] in bands:
+            bands[rec["band"]] += 1
+
     return {
         "records": table["count"],
         "signers": len(table["buckets"]),
         "refused": sum(stats["refused"].values()),
         "asks": stats["asks"],
-        "rows": stats["asks"],
+        "rows": stats["rows"],
         "bands": bands,
         "algos": algos,
         "top_algo": _top(algos),
@@ -40,18 +39,21 @@ def build(state):
 
 
 def render(summary):
-    """Render the summary as stable text lines."""
-    lines = ["records=%d" % summary["records"],
-             "signers=%d" % summary["signers"],
-             "refused=%d" % summary["refused"],
-             "asks=%d" % summary["asks"],
-             "rows=%d" % summary["rows"]]
-    for band, count in summary["bands"].items():
-        lines.append("band:%s=%d" % (band, count))
-    for name, count in summary["algos"].items():
-        lines.append("facet:%s=%d" % (name, count))
+    """Render the summary as stable text lines (same batch -> same text)."""
+    lines = [
+        "records=%d" % summary["records"],
+        "signers=%d" % summary["signers"],
+        "refused=%d" % summary["refused"],
+        "asks=%d" % summary["asks"],
+        "rows=%d" % summary["rows"],
+    ]
+    for band in BANDS:
+        if band in summary["bands"]:
+            lines.append("band:%s=%d" % (band, summary["bands"][band]))
+    for name in sorted(summary["algos"]):
+        lines.append("facet:%s=%d" % (name, summary["algos"][name]))
     lines.append("top_algo=%s" % summary["top_algo"])
     cache = summary["cache"]
-    lines.append("cache=%d/%d/%d/%d" % (cache["hits"], cache["misses"],
-                                              cache["evictions"], cache["held"]))
+    lines.append("cache=%d/%d/%d/%d" % (
+        cache["hits"], cache["misses"], cache["evictions"], cache["held"]))
     return "\n".join(lines)
